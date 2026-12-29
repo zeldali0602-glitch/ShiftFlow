@@ -1436,13 +1436,44 @@
 
         function exportShiftsICS() {
             if (!state.shifts.length) { showToast('No shifts to export.'); return; }
-            const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ShiftFlow//Work Shift Calendar//EN'];
+            const lines = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//ShiftFlow//Work Shift Calendar//EN',
+                'CALSCALE:GREGORIAN',
+                'X-WR-TIMEZONE:Asia/Hong_Kong',
+                'BEGIN:VTIMEZONE',
+                'TZID:Asia/Hong_Kong',
+                'BEGIN:STANDARD',
+                'DTSTART:19700101T000000',
+                'TZOFFSETFROM:+0800',
+                'TZOFFSETTO:+0800',
+                'TZNAME:HKT',
+                'END:STANDARD',
+                'END:VTIMEZONE'
+            ];
             state.shifts.forEach(s => {
                 const { hours, pay } = calcShiftMetrics(s.start, s.end, s.breakMins, s.wage);
-                const d = s.date.replace(/-/g, '');
-                const st = s.start.replace(/:/g, '') + '00';
-                const en = s.end.replace(/:/g, '') + '00';
-                lines.push('BEGIN:VEVENT', `UID:${s.id}@shiftflow`, `DTSTART:${d}T${st}`, `DTEND:${d}T${en}`, `SUMMARY:Zelda work`);
+                const startDate = s.date.replace(/-/g, '');
+                const startTime = s.start.replace(/:/g, '') + '00';
+
+                // Handle shifts ending at 00:00 or crossing midnight
+                let endDateObj = new Date(s.date + 'T00:00:00');
+                const [sh, sm] = s.start.split(':').map(Number);
+                const [eh, em] = s.end.split(':').map(Number);
+                if (eh * 60 + em <= sh * 60 + sm) {
+                    endDateObj.setDate(endDateObj.getDate() + 1);
+                }
+                const endDate = toDateStr(endDateObj).replace(/-/g, '');
+                const endTime = s.end.replace(/:/g, '') + '00';
+
+                lines.push(
+                    'BEGIN:VEVENT',
+                    `UID:${s.id}@shiftflow`,
+                    `DTSTART;TZID=Asia/Hong_Kong:${startDate}T${startTime}`,
+                    `DTEND;TZID=Asia/Hong_Kong:${endDate}T${endTime}`,
+                    'SUMMARY:Zelda work'
+                );
                 if (s.location) lines.push(`LOCATION:${s.location}`);
                 lines.push(`DESCRIPTION:Job: ${s.title} | Wage: ${fmtMoney(s.wage)}/hr | Est. Pay: ${fmtMoney(pay)} (${hours.toFixed(1)}h)${s.notes ? ' | ' + s.notes : ''}`, 'END:VEVENT');
             });
@@ -1452,17 +1483,30 @@
             a.href = URL.createObjectURL(blob);
             a.download = `zelda-work-shifts-${toDateStr(new Date())}.ics`;
             a.click();
-            showToast('Downloaded "Zelda work" (.ics)! Select your Family calendar when importing.');
+            showToast('Downloaded "Zelda work" (.ics) in HKT! Select your Family calendar when importing.');
         }
 
         function openGoogleCalendarForShift() {
             const jobTitle = document.getElementById('shiftTitle').value || 'Work Shift';
             const loc = document.getElementById('shiftLocation').value || '';
-            const date = document.getElementById('shiftDate').value.replace(/-/g, '');
-            const start = document.getElementById('shiftStart').value.replace(/:/g, '') + '00';
-            const end = document.getElementById('shiftEnd').value.replace(/:/g, '') + '00';
+            const rawDate = document.getElementById('shiftDate').value;
+            const rawStart = document.getElementById('shiftStart').value;
+            const rawEnd = document.getElementById('shiftEnd').value;
+
+            const startDate = rawDate.replace(/-/g, '');
+            const startTime = rawStart.replace(/:/g, '') + '00';
+
+            let endDateObj = new Date(rawDate + 'T00:00:00');
+            const [sh, sm] = rawStart.split(':').map(Number);
+            const [eh, em] = rawEnd.split(':').map(Number);
+            if (eh * 60 + em <= sh * 60 + sm) {
+                endDateObj.setDate(endDateObj.getDate() + 1);
+            }
+            const endDate = toDateStr(endDateObj).replace(/-/g, '');
+            const endTime = rawEnd.replace(/:/g, '') + '00';
+
             const wage = document.getElementById('shiftWage').value;
-            const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('Zelda work')}&dates=${date}T${start}/${date}T${end}&location=${encodeURIComponent(loc)}&details=${encodeURIComponent('Job: ' + jobTitle + ' | Hourly wage: ' + fmtMoney(wage))}`;
+            const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('Zelda work')}&dates=${startDate}T${startTime}/${endDate}T${endTime}&ctz=Asia/Hong_Kong&location=${encodeURIComponent(loc)}&details=${encodeURIComponent('Job: ' + jobTitle + ' | Hourly wage: ' + fmtMoney(wage))}`;
             window.open(url, '_blank');
         }
 
