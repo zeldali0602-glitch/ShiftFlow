@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShiftFlow — Work Shift Calendar & Budget Tracker</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0F172A">
+    
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Phosphor Icons for clean UI icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        surface: '#F4F6F9',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F4F6F9;
+            color: #1E293B;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .color-swatch {
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .color-swatch:hover {
+            transform: scale(1.18);
+            z-index: 10;
+        }
+        .color-swatch.selected {
+            box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0f172a;
+            transform: scale(1.12);
+            z-index: 10;
+        }
+        .calendar-day {
+            min-height: 110px;
+            transition: background-color 0.15s ease;
+        }
+        @media (max-width: 768px) {
+            .calendar-day {
+                min-height: 76px;
+            }
+        }
+        .tab-active {
+            background-color: #0F172A;
+            color: #FFFFFF;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
+        }
+        .modal-enter {
+            animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.96) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+    <!-- Top Header & Navigation -->
+    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-md">
+                            <i class="ph-bold ph-calendar-check text-xl"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">ShiftFlow</h1>
+                            <p class="text-xs text-slate-500 font-medium">Work Shift Calendar & Budget</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 md:hidden">
+                        <select id="currencySelectMobile" onchange="changeCurrency(this.value)" class="text-xs font-semibold bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                            <option value="HK$">HK$</option>
+                            <option value="$">$ USD</option>
+                            <option value="£">£ GBP</option>
+                            <option value="€">€ EUR</option>
+                            <option value="¥">¥ JPY</option>
+                            <option value="A$">A$ AUD</option>
+                            <option value="C$">C$ CAD</option>
+                        </select>
+                    </div>
+                </div>
+
+                <nav class="flex items-center bg-slate-100 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
+                    <button onclick="switchTab('calendar')" id="tab-calendar" class="tab-active flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap">
+                        <i class="ph-bold ph-calendar"></i>
+                        <span>Calendar & Shifts</span>
+                    </button>
+                    <button onclick="switchTab('budget')" id="tab-budget" class="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all whitespace-nowrap">
+                        <i class="ph-bold ph-wallet"></i>
+                        <span>Budget & Ledger</span>
+                    </button>
+                    <button onclick="switchTab('stats')" id="tab-stats" class="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all whitespace-nowrap">
+                        <i class="ph-bold ph-chart-pie-slice"></i>
+                        <span>Overview & Stats</span>
+                    </button>
+                </nav>
+
+                <div class="hidden md:flex items-center gap-2.5">
+                    <button onclick="undoLastAction()" id="undoBtnDesktop" disabled class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold px-3 py-2 rounded-xl transition-all" title="Undo last action (up to 20 steps)">
+                        <i class="ph-bold ph-arrow-u-up-left"></i> Undo
+                    </button>
+                    <button onclick="toggleCalculator()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-xl transition-all" title="Open Calculator">
+                        <i class="ph-bold ph-calculator"></i> Calc
+                    </button>
+                    <div class="flex items-center gap-1.5 bg-slate-100 rounded-lg px-2.5 py-1 border border-slate-200">
+                        <span class="text-xs font-medium text-slate-500">Currency:</span>
+                        <select id="currencySelect" onchange="changeCurrency(this.value)" class="text-xs font-bold bg-transparent text-slate-800 focus:outline-none cursor-pointer">
+                            <option value="HK$">HK$ (HKD)</option>
+                            <option value="$">$ (USD)</option>
+                            <option value="£">£ (GBP)</option>
+                            <option value="€">€ (EUR)</option>
+                            <option value="¥">¥ (JPY)</option>
+                            <option value="A$">A$ (AUD)</option>
+                            <option value="C$">C$ (CAD)</option>
+                        </select>
+                    </div>
+                    <button onclick="openShiftModal()" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm transition-all">
+                        <i class="ph-bold ph-plus"></i> Add Shift
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <div id="memoryFallbackBanner" class="hidden bg-sky-50 border border-sky-200 rounded-2xl px-4 py-3 flex-col sm:flex-row sm:items-center justify-between gap-2 text-sky-900 text-xs sm:text-sm">
+            <div class="flex items-center gap-2.5">
+                <i class="ph-fill ph-info text-sky-600 text-lg shrink-0"></i>
+                <span>Browser storage is restricted in this embedded view. Use <strong>Backup JSON</strong> in Overview &amp; Stats to save your data permanently.</span>
+            </div>
+        </div>
+
+        <!-- Summary Bar -->
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Monthly Shifts</span>
+                    <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <i class="ph-bold ph-clock text-base"></i>
+                    </span>
+                </div>
+                <div>
+                    <div id="summaryShiftEarnings" class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">HK$0.00</div>
+                    <div id="summaryShiftHours" class="text-xs font-medium text-slate-500 mt-0.5">0.0 hrs across 0 shifts</div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Brought Fwd</span>
+                    <label class="relative inline-flex items-center cursor-pointer" title="Auto carry-over last month's remaining balance">
+                        <input type="checkbox" id="autoCarryOverToggle" onchange="toggleAutoCarryOver(this.checked)" class="sr-only peer" checked>
+                        <div class="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
+                    </label>
+                </div>
+                <div>
+                    <div id="summaryBroughtForward" class="text-xl sm:text-2xl font-bold text-indigo-600 tracking-tight">HK$0.00</div>
+                    <div id="summaryBroughtForwardSub" class="text-xs font-medium text-slate-500 mt-0.5">From last month</div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Income</span>
+                    <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i class="ph-bold ph-trend-up text-base"></i>
+                    </span>
+                </div>
+                <div>
+                    <div id="summaryTotalIncome" class="text-xl sm:text-2xl font-bold text-emerald-600 tracking-tight">HK$0.00</div>
+                    <div id="summaryIncomeBreakdown" class="text-xs font-medium text-slate-500 mt-0.5">Includes all monthly shifts</div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Expenses</span>
+                    <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                        <i class="ph-bold ph-trend-down text-base"></i>
+                    </span>
+                </div>
+                <div>
+                    <div id="summaryTotalExpenses" class="text-xl sm:text-2xl font-bold text-rose-600 tracking-tight">HK$0.00</div>
+                    <div id="summaryExpenseCount" class="text-xs font-medium text-slate-500 mt-0.5">0 expense entries</div>
+                </div>
+            </div>
+
+            <div class="col-span-2 lg:col-span-1 bg-slate-900 rounded-2xl p-4 sm:p-5 text-white shadow-md flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Available Bal.</span>
+                    <span class="w-8 h-8 rounded-lg bg-white/10 text-white flex items-center justify-center">
+                        <i class="ph-bold ph-scales text-base"></i>
+                    </span>
+                </div>
+                <div>
+                    <div id="summaryNetBalance" class="text-xl sm:text-2xl font-bold tracking-tight">HK$0.00</div>
+                    <div class="flex items-center justify-between mt-1">
+                        <span id="summarySharedOwed" class="text-[11px] text-amber-300 font-semibold">Owed to me: HK$0.00</span>
+                        <label class="relative inline-flex items-center cursor-pointer" title="Automatically include all shift earnings in Total Income">
+                            <input type="checkbox" id="autoIncludeShiftsToggle" onchange="toggleAutoIncludeShifts(this.checked)" class="sr-only peer" checked>
+                            <div class="w-7 h-3.5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-2.5 after:w-2.5 after:transition-all peer-checked:bg-emerald-500"></div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 1: CALENDAR & SHIFTS -->
+        <section id="view-calendar" class="space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <h2 id="calendarMonthLabel" class="text-lg sm:text-xl font-bold text-slate-900 min-w-[170px]">December 2026</h2>
+                        <div class="flex items-center bg-slate-100 rounded-xl p-1">
+                            <button onclick="changeMonth(-1)" class="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-all shadow-sm" title="Previous Month">
+                                <i class="ph-bold ph-caret-left"></i>
+                            </button>
+                            <button onclick="goToToday()" class="px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-white rounded-lg transition-all">
+                                Today
+                            </button>
+                            <button onclick="changeMonth(1)" class="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-all shadow-sm" title="Next Month">
+                                <i class="ph-bold ph-caret-right"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="exportShiftsICS()" class="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all" title="Download .ics file for Apple or Google Calendar">
+                            <i class="ph-bold ph-calendar-plus"></i> Sync Calendar (.ics)
+                        </button>
+                        <button onclick="openShiftModal()" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl shadow-sm transition-all">
+                            <i class="ph-bold ph-plus"></i> New Shift
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center">
+                    <div class="py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Sun</div>
+                    <div class="py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Mon</div>
+                    <div class="py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Tue</div>
+                    <div class="py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Wed</div>
+                    <div class="py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Thu</div>
+                    <div class="py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Fri</div>
+                    <div class="py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Sat</div>
+                </div>
+
+                <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-100 bg-white"></div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Shifts This Month</h3>
+                        <p class="text-xs text-slate-500">Click any shift to edit, mark as paid, or delete.</p>
+                    </div>
+                    <span id="monthShiftBadge" class="text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1 rounded-full">0 shifts</span>
+                </div>
+                <div id="monthlyShiftsList" class="space-y-2.5"></div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: BUDGET & LEDGER -->
+        <section id="view-budget" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-4">
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sticky top-24">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 id="txFormTitle" class="text-base font-bold text-slate-900">Add Transaction</h2>
+                            <button id="txCancelEditBtn" onclick="resetTxForm()" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800">Cancel Edit</button>
+                        </div>
+
+                        <form id="txForm" onsubmit="saveTransaction(event)" class="space-y-4">
+                            <input type="hidden" id="txId">
+
+                            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                                <button type="button" id="txTypeExpenseBtn" onclick="setTxType('expense')" class="py-2 rounded-lg text-sm font-semibold bg-white text-rose-600 shadow-sm transition-all flex items-center justify-center gap-1.5">
+                                    <i class="ph-bold ph-arrow-down-right"></i> Expense
+                                </button>
+                                <button type="button" id="txTypeIncomeBtn" onclick="setTxType('income')" class="py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-emerald-600 transition-all flex items-center justify-center gap-1.5">
+                                    <i class="ph-bold ph-arrow-up-right"></i> Income
+                                </button>
+                            </div>
+                            <input type="hidden" id="txType" value="expense">
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Description *</label>
+                                <input type="text" id="txTitle" required placeholder="e.g., Lunch, Metro, Bonus..." class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Amount *</label>
+                                    <input type="number" id="txAmount" step="0.01" min="0" required placeholder="0.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+                                    <input type="date" id="txDate" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                </div>
+                            </div>
+
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="block text-xs font-semibold text-slate-600">Category</label>
+                                    <button type="button" onclick="openCategoryModal()" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                                        <i class="ph-bold ph-gear"></i> Manage
+                                    </button>
+                                </div>
+                                <select id="txCategory" onchange="applyCategoryDefaultColor(this.value)" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+                            </div>
+
+                            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input type="checkbox" id="txIsShared" onchange="toggleSharedFields()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+                                    <span class="text-xs font-bold text-slate-700">Shared with someone (Owed to me)</span>
+                                </label>
+                                <div id="txSharedFields" class="hidden space-y-2.5 pt-1">
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Person's Name</label>
+                                            <input type="text" id="txSharedPerson" placeholder="e.g., Alex" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Amount Owed</label>
+                                            <div class="flex items-center gap-1">
+                                                <input type="number" id="txSharedAmount" step="0.01" min="0" placeholder="0.00" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                                <button type="button" onclick="splitHalf()" class="px-2 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-[10px] font-bold rounded-lg shrink-0" title="Split 50/50">50%</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <label class="flex items-center gap-2 cursor-pointer select-none">
+                                        <input type="checkbox" id="txSharedPaid" class="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500">
+                                        <span class="text-[11px] font-semibold text-slate-600">Already paid back</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1.5">Color Tag (120 Colors)</label>
+                                <div class="flex items-center gap-2.5">
+                                    <div id="txColorPreview" class="w-9 h-9 rounded-xl border border-slate-200 shadow-inner shrink-0" style="background-color: #3B82F6;"></div>
+                                    <input type="text" id="txColorHex" value="#3B82F6" oninput="syncColorHex('tx', this.value)" class="w-24 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                    <button type="button" onclick="toggleInlinePalette('txPaletteContainer')" class="flex-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 px-3 rounded-lg transition-colors">
+                                        Pick Color
+                                    </button>
+                                </div>
+                                <div id="txPaletteContainer" class="hidden mt-3 p-3 bg-slate-50 border border-slate-200 rounded-xl max-h-48 overflow-y-auto">
+                                    <div id="txColorGrid" class="grid grid-cols-10 gap-1.5"></div>
+                                    <div class="mt-2.5 pt-2 border-t border-slate-200 flex items-center justify-between">
+                                        <span class="text-[11px] font-medium text-slate-500">Custom hex color:</span>
+                                        <input type="color" id="txColorNative" value="#3B82F6" oninput="selectColor('tx', this.value)" class="w-7 h-6 rounded cursor-pointer border-0 bg-transparent">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="submit" id="txSubmitBtn" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-sm transition-all text-sm">
+                                Save Transaction
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-8 space-y-4">
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="text-base font-bold text-slate-900">Transaction Ledger</h2>
+                                <p class="text-xs text-slate-500">Filter, search, and manage all income & expenses.</p>
+                            </div>
+                            <button onclick="syncShiftsToLedger()" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-2 rounded-xl transition-colors">
+                                <i class="ph-bold ph-arrows-clockwise"></i> Sync Unpaid Shifts to Ledger
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+                            <div class="relative">
+                                <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                                <input type="text" id="ledgerSearch" oninput="renderLedger()" placeholder="Search description..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                            </div>
+                            <select id="ledgerTypeFilter" onchange="renderLedger()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                <option value="all">All Types</option>
+                                <option value="income">Income Only</option>
+                                <option value="expense">Expenses Only</option>
+                                <option value="shared_unpaid">Shared (Unpaid / Owed to Me)</option>
+                                <option value="shared_all">All Shared Items</option>
+                            </select>
+                            <select id="ledgerCatFilter" onchange="renderLedger()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                <option value="all">All Categories</option>
+                            </select>
+                        </div>
+
+                        <div id="ledgerList" class="divide-y divide-slate-100"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: OVERVIEW & STATS -->
+        <section id="view-stats" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Daily Expense Calendar</h3>
+                        <p class="text-xs text-slate-500">Sum of all expenses per day displayed directly below each date.</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span id="expenseCalMonthTotal" class="text-xs font-bold bg-rose-50 text-rose-600 px-3 py-1.5 rounded-full">Total: HK$0.00</span>
+                        <div class="flex items-center bg-slate-100 rounded-xl p-1">
+                            <button onclick="changeMonth(-1)" class="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-all shadow-sm" title="Previous Month">
+                                <i class="ph-bold ph-caret-left"></i>
+                            </button>
+                            <span id="expenseCalMonthLabel" class="px-3 text-xs font-bold text-slate-800 min-w-[115px] text-center">December 2026</span>
+                            <button onclick="changeMonth(1)" class="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-all shadow-sm" title="Next Month">
+                                <i class="ph-bold ph-caret-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center">
+                    <div class="py-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Sun</div>
+                    <div class="py-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Mon</div>
+                    <div class="py-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Tue</div>
+                    <div class="py-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Wed</div>
+                    <div class="py-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Thu</div>
+                    <div class="py-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Fri</div>
+                    <div class="py-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Sat</div>
+                </div>
+                <div id="expenseCalendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-100 bg-white"></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 lg:col-span-2">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Monthly Income vs Expenses</h3>
+                            <p class="text-xs text-slate-500">Combining work shift earnings & ledger entries across recent months</p>
+                        </div>
+                    </div>
+                    <div class="relative h-72 w-full">
+                        <canvas id="incomeExpenseChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+                    <div class="mb-4">
+                        <h3 class="text-base font-bold text-slate-900">Expenses by Category</h3>
+                        <p class="text-xs text-slate-500">Where your money is going</p>
+                    </div>
+                    <div class="relative h-64 w-full flex items-center justify-center">
+                        <canvas id="expenseCategoryChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+                    <div class="mb-4">
+                        <h3 class="text-base font-bold text-slate-900">Shift Earnings by Job</h3>
+                        <p class="text-xs text-slate-500">Total gross pay per job title & color category</p>
+                    </div>
+                    <div class="relative h-64 w-full flex items-center justify-center">
+                        <canvas id="jobEarningsChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Backup, Export &amp; Reset Data</h3>
+                        <p class="text-xs text-slate-500">Download your shifts and budget ledger anytime as CSV or JSON backup, or permanently clear all saved data.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button onclick="exportCSV()" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl transition-colors">
+                            <i class="ph-bold ph-file-csv text-base"></i> Export CSV
+                        </button>
+                        <button onclick="exportJSON()" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl transition-colors">
+                            <i class="ph-bold ph-download-simple text-base"></i> Backup JSON
+                        </button>
+                        <button type="button" onclick="document.getElementById('importJsonInput').click()" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2.5 rounded-xl transition-colors cursor-pointer">
+                            <i class="ph-bold ph-upload-simple text-base"></i> Restore JSON
+                        </button>
+                        <input id="importJsonInput" type="file" accept=".json,application/json,text/plain,*/*" onchange="importJSON(event)" class="hidden">
+                        <button onclick="openClearModal()" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 rounded-xl shadow-sm transition-colors">
+                            <i class="ph-bold ph-trash text-base"></i> Clear All Data
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- SHIFT ADD / EDIT MODAL -->
+    <div id="shiftModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl modal-enter my-auto overflow-hidden border border-slate-200">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/70">
+                <div>
+                    <h3 id="shiftModalTitle" class="text-base font-bold text-slate-900">Add Work Shift</h3>
+                    <p class="text-xs text-slate-500">Log your hours, hourly wage, location & color category.</p>
+                </div>
+                <button onclick="closeShiftModal()" class="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors">
+                    <i class="ph-bold ph-x"></i>
+                </button>
+            </div>
+
+            <form id="shiftForm" onsubmit="saveShift(event)" class="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+                <input type="hidden" id="shiftId">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Job Title / Category *</label>
+                        <input type="text" id="shiftTitle" required placeholder="e.g., Barista, Tutor, Retail" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Location</label>
+                        <input type="text" id="shiftLocation" placeholder="e.g., Tseung Kwan O Plaza" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+                        <input type="date" id="shiftDate" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Start Time *</label>
+                        <input type="time" id="shiftStart" required value="09:00" oninput="updateShiftCalculation()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">End Time *</label>
+                        <input type="time" id="shiftEnd" required value="17:00" oninput="updateShiftCalculation()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5 items-end">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Hourly Wage *</label>
+                        <input type="number" id="shiftWage" step="0.01" min="0" required value="65" oninput="updateShiftCalculation()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Break (mins)</label>
+                        <input type="number" id="shiftBreak" min="0" value="30" oninput="updateShiftCalculation()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 bg-indigo-50 border border-indigo-100 rounded-xl px-3.5 py-2 text-right">
+                        <div id="shiftCalcHours" class="text-[11px] font-semibold text-indigo-600">7.50 hrs</div>
+                        <div id="shiftCalcPay" class="text-base font-bold text-indigo-900">HK$487.50</div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <div id="shiftColorPreview" class="w-6 h-6 rounded-lg shadow-inner border border-black/10" style="background-color: #6366F1;"></div>
+                            <span class="text-xs font-bold text-slate-800">Color Category (120 Presets)</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="shiftColorHex" value="#6366F1" oninput="syncColorHex('shift', this.value)" class="w-20 px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-mono uppercase text-center">
+                            <input type="color" id="shiftColorNative" value="#6366F1" oninput="selectColor('shift', this.value)" class="w-7 h-6 rounded cursor-pointer border-0 bg-transparent" title="Custom color picker">
+                        </div>
+                    </div>
+                    <div id="shiftColorGrid" class="grid gap-1.5 max-h-40 overflow-y-auto p-1 bg-white rounded-xl border border-slate-200/70" style="grid-template-columns: repeat(12, minmax(0, 1fr));"></div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-center">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Notes (Optional)</label>
+                        <input type="text" id="shiftNotes" placeholder="e.g., Overtime, peak hour bonus..." class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    </div>
+                    <label class="flex items-center gap-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer select-none mt-4 sm:mt-5">
+                        <input type="checkbox" id="shiftPaid" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+                        <span class="text-xs font-semibold text-slate-700">Mark as Paid / Received</span>
+                    </label>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="shiftDeleteBtn" onclick="deleteShift()" class="hidden text-xs font-semibold text-rose-600 hover:bg-rose-50 px-3 py-2 rounded-xl transition-colors">
+                            <i class="ph-bold ph-trash"></i> Delete
+                        </button>
+                        <button type="button" id="shiftGoogleCalBtn" onclick="openGoogleCalendarForShift()" class="hidden text-xs font-semibold text-indigo-600 hover:bg-indigo-50 px-3 py-2 rounded-xl transition-colors">
+                            <i class="ph-bold ph-google-logo"></i> Add to Google Cal
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" onclick="closeShiftModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                        <button type="submit" class="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl shadow-sm transition-all">Save Shift</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MANAGE CATEGORIES MODAL -->
+    <div id="categoryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md modal-enter overflow-hidden border border-slate-200 flex flex-col max-h-[85vh]">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/70">
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Manage Categories</h3>
+                    <p class="text-xs text-slate-500">Add new categories or customize default colors.</p>
+                </div>
+                <button onclick="closeCategoryModal()" class="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center">
+                    <i class="ph-bold ph-x"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4 overflow-y-auto">
+                <form onsubmit="addCustomCategory(event)" class="flex items-center gap-2">
+                    <input type="text" id="newCatName" required placeholder="New category name..." class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    <input type="color" id="newCatColor" value="#D9F99D" class="w-10 h-9 rounded-lg cursor-pointer border border-slate-200 bg-white p-0.5">
+                    <button type="submit" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl">Add</button>
+                </form>
+                <div id="categoryManageList" class="divide-y divide-slate-100"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CLEAR ALL DATA CONFIRM MODAL -->
+    <div id="clearDataModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm modal-enter overflow-hidden border border-slate-200 p-5 space-y-4">
+            <h3 class="text-base font-bold text-slate-900">Clear All Data?</h3>
+            <p class="text-xs text-slate-600">This will permanently remove all shifts and transactions saved in this browser. Make sure you download a Backup JSON first!</p>
+            <div class="flex items-center justify-end gap-2">
+                <button onclick="closeClearModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancel</button>
+                <button onclick="confirmClearAllData()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl">Yes, Clear All</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- FLOATING CALCULATOR WIDGET -->
+    <div id="calculatorModal" class="fixed bottom-20 right-5 z-40 hidden w-72 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden modal-enter">
+        <div class="flex items-center justify-between px-4 py-2.5 bg-slate-900 text-white">
+            <span class="text-xs font-bold flex items-center gap-1.5"><i class="ph-bold ph-calculator"></i> Quick Calculator</span>
+            <button onclick="toggleCalculator()" class="text-slate-300 hover:text-white"><i class="ph-bold ph-x"></i></button>
+        </div>
+        <div class="p-3 space-y-2.5">
+            <input type="text" id="calcDisplay" readonly value="0" class="w-full px-3 py-2.5 bg-slate-100 rounded-xl text-right font-mono text-xl font-bold text-slate-900 focus:outline-none">
+            <div class="grid grid-cols-4 gap-1.5">
+                <button onclick="calcInput('C')" class="py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold">C</button>
+                <button onclick="calcInput('⌫')" class="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold">⌫</button>
+                <button onclick="calcInput('%')" class="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold">%</button>
+                <button onclick="calcInput('/')" class="py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-sm font-bold">÷</button>
+                <button onclick="calcInput('7')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">7</button>
+                <button onclick="calcInput('8')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">8</button>
+                <button onclick="calcInput('9')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">9</button>
+                <button onclick="calcInput('*')" class="py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-sm font-bold">×</button>
+                <button onclick="calcInput('4')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">4</button>
+                <button onclick="calcInput('5')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">5</button>
+                <button onclick="calcInput('6')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">6</button>
+                <button onclick="calcInput('-')" class="py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-sm font-bold">−</button>
+                <button onclick="calcInput('1')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">1</button>
+                <button onclick="calcInput('2')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">2</button>
+                <button onclick="calcInput('3')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">3</button>
+                <button onclick="calcInput('+')" class="py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-sm font-bold">+</button>
+                <button onclick="calcInput('0')" class="col-span-2 py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">0</button>
+                <button onclick="calcInput('.')" class="py-2.5 bg-slate-50 hover:bg-slate-200 rounded-xl text-sm font-semibold">.</button>
+                <button onclick="calcInput('=')" class="py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-bold">=</button>
+            </div>
+            <button onclick="useCalcResult()" class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors">
+                Use Result in Amount Field
+            </button>
+        </div>
+    </div>
+
+    <div class="fixed bottom-5 left-5 z-40 flex items-center gap-2 md:hidden">
+        <button onclick="undoLastAction()" id="undoBtnMobile" disabled class="w-11 h-11 rounded-full bg-white border border-slate-200 shadow-lg text-slate-700 disabled:opacity-40 flex items-center justify-center">
+            <i class="ph-bold ph-arrow-u-up-left text-lg"></i>
+        </button>
+        <button onclick="toggleCalculator()" class="w-11 h-11 rounded-full bg-slate-900 text-white shadow-lg flex items-center justify-center">
+            <i class="ph-bold ph-calculator text-lg"></i>
+        </button>
+    </div>
+
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-xl items-center gap-2 transition-all">
+        <i class="ph-fill ph-check-circle text-emerald-400 text-base"></i>
+        <span id="toastMsg">Saved!</span>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'shiftflow_app_data_v2';
+        let usingMemoryFallback = false;
+        const memoryFallbackStore = {};
+
+        function isLocalStorageAvailable() {
+            try {
+                const testKey = '__sf_test__';
+                window.localStorage.setItem(testKey, '1');
+                window.localStorage.removeItem(testKey);
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        const PRESET_COLORS = [
+            '#EF4444','#F97316','#F59E0B','#EAB308','#84CC16','#22C55E','#10B981','#14B8A6','#06B6D4','#0EA5E9','#3B82F6','#6366F1',
+            '#8B5CF6','#A855F7','#D946EF','#EC4899','#F43F5E','#DC2626','#EA580C','#D97706','#CA8A04','#65A30D','#16A34A','#059669',
+            '#0D9488','#0891B2','#0284C7','#2563EB','#4F46E5','#7C3AED','#9333EA','#C026D3','#DB2777','#E11D48','#B91C1C','#C2410C',
+            '#B45309','#A16207','#4D7C0F','#15803D','#047857','#0F766E','#0E7490','#0369A1','#1D4ED8','#4338CA','#6D28D9','#7E22CE',
+            '#A21CAF','#BE185D','#BE123C','#FCA5A5','#FDBA74','#FCD34D','#FDE047','#D9F99D','#86EFAC','#6EE7B7','#5EEAD4','#67E8F9',
+            '#7DD3FC','#93C5FD','#A5B4FC','#C4B5FD','#D8B4FE','#F0ABFC','#F9A8D4','#FDA4AF','#FECACA','#FED7AA','#FDE68A','#FEF08A',
+            '#ECFCCB','#BBF7D0','#A7F3D0','#99F6E4','#A5F3FC','#BAE6FD','#BFDBFE','#C7D2FE','#DDD6FE','#E9D5FF','#F5D0FE','#FBCFE8',
+            '#FFE4E6','#991B1B','#9A3412','#92400E','#854D0E','#3F6212','#166534','#065F46','#115E59','#155E75','#075985','#1E40AF',
+            '#3730A3','#5B21B6','#6B21A8','#86198F','#9D174D','#9F1239','#0F172A','#1E293B','#334155','#475569','#64748B','#94A3B8',
+            '#CBD5E1','#E2E8F0','#451A03','#78350F','#713F12','#365314','#14532D','#064E3B','#134E4A','#164E63','#0C4A6E','#1E3A8A'
+        ];
+
+        const DEFAULT_CATEGORIES = [
+            { name: 'Food', color: '#D9F99D' },
+            { name: 'Drink', color: '#BAE6FD' },
+            { name: 'Cosmetics', color: '#FBCFE8' },
+            { name: 'School Loan', color: '#FED7AA' },
+            { name: 'Groceries', color: '#BBF7D0' },
+            { name: 'Shopping', color: '#E9D5FF' },
+            { name: 'Clothes', color: '#FDE68A' },
+            { name: 'Entertainment', color: '#FECACA' },
+            { name: 'Toys', color: '#DDD6FE' },
+            { name: 'Travel', color: '#99F6E4' },
+            { name: 'Medical', color: '#FCA5A5' },
+            { name: 'Recycle', color: '#A7F3D0' },
+            { name: 'Salary', color: '#10B981' },
+            { name: 'Work Shift', color: '#6366F1' },
+            { name: 'Other', color: '#CBD5E1' }
+        ];
+
+        let undoStack = [];
+
+        function pushUndo(description) {
+            undoStack.push({
+                description,
+                snapshot: JSON.stringify({
+                    shifts: state.shifts,
+                    transactions: state.transactions,
+                    categories: state.categories
+                })
+            });
+            if (undoStack.length > 20) undoStack.shift();
+            updateUndoButtons();
+        }
+
+        function updateUndoButtons() {
+            const disabled = undoStack.length === 0;
+            const dBtn = document.getElementById('undoBtnDesktop');
+            const mBtn = document.getElementById('undoBtnMobile');
+            if (dBtn) dBtn.disabled = disabled;
+            if (mBtn) mBtn.disabled = disabled;
+        }
+
+        function undoLastAction() {
+            if (!undoStack.length) return;
+            const last = undoStack.pop();
+            const restored = JSON.parse(last.snapshot);
+            state.shifts = restored.shifts || [];
+            state.transactions = restored.transactions || [];
+            state.categories = restored.categories || [...DEFAULT_CATEGORIES];
+            saveState();
+            refreshAll();
+            updateUndoButtons();
+            showToast(`Undone: ${last.description}`);
+        }
+
+        function safeGetItem(key) {
+            try {
+                if (!usingMemoryFallback && window.localStorage) {
+                    return window.localStorage.getItem(key);
+                }
+            } catch (e) {
+                usingMemoryFallback = true;
+            }
+            return memoryFallbackStore[key] || null;
+        }
+
+        function safeSetItem(key, value) {
+            try {
+                if (!usingMemoryFallback && window.localStorage) {
+                    window.localStorage.setItem(key, value);
+                    return;
+                }
+            } catch (e) {
+                usingMemoryFallback = true;
+                showMemoryFallbackNotice();
+            }
+            memoryFallbackStore[key] = value;
+        }
+
+        function showMemoryFallbackNotice() {
+            const banner = document.getElementById('memoryFallbackBanner');
+            if (banner) {
+                banner.classList.remove('hidden');
+                banner.classList.add('flex');
+            }
+        }
+
+        let state = {
+            currency: 'HK$',
+            autoIncludeShifts: true,
+            autoCarryOver: true,
+            categories: [...DEFAULT_CATEGORIES],
+            shifts: [],
+            transactions: [],
+            viewYear: new Date().getFullYear(),
+            viewMonth: new Date().getMonth()
+        };
+
+        let charts = { incomeExpense: null, expenseCategory: null, jobEarnings: null };
+
+        function toDateStr(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function calcShiftMetrics(start, end, breakMins, wage) {
+            if (!start || !end) return { hours: 0, pay: 0 };
+            const [sh, sm] = start.split(':').map(Number);
+            const [eh, em] = end.split(':').map(Number);
+            let mins = (eh * 60 + em) - (sh * 60 + sm);
+            if (mins < 0) mins += 24 * 60;
+            mins = Math.max(0, mins - (Number(breakMins) || 0));
+            const hours = mins / 60;
+            const pay = hours * (Number(wage) || 0);
+            return { hours, pay };
+        }
+
+        function fmtMoney(amount) {
+            return `${state.currency}${Number(amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+
+        function loadState() {
+            if (!isLocalStorageAvailable()) {
+                usingMemoryFallback = true;
+                showMemoryFallbackNotice();
+            }
+            const raw = safeGetItem(STORAGE_KEY) || safeGetItem('shiftflow_data');
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    state = {
+                        ...state,
+                        currency: parsed.currency || 'HK$',
+                        autoIncludeShifts: typeof parsed.autoIncludeShifts === 'boolean' ? parsed.autoIncludeShifts : true,
+                        autoCarryOver: typeof parsed.autoCarryOver === 'boolean' ? parsed.autoCarryOver : true,
+                        categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATEGORIES],
+                        shifts: Array.isArray(parsed.shifts) ? parsed.shifts : [],
+                        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : []
+                    };
+                } catch (e) {
+                    state.categories = [...DEFAULT_CATEGORIES];
+                }
+            } else {
+                state.categories = [...DEFAULT_CATEGORIES];
+                saveState();
+            }
+
+            document.getElementById('currencySelect').value = state.currency;
+            document.getElementById('currencySelectMobile').value = state.currency;
+            document.getElementById('autoIncludeShiftsToggle').checked = state.autoIncludeShifts;
+            const co = document.getElementById('autoCarryOverToggle');
+            if (co) co.checked = state.autoCarryOver;
+        }
+
+        function saveState() {
+            const payload = {
+                currency: state.currency,
+                autoIncludeShifts: state.autoIncludeShifts,
+                autoCarryOver: state.autoCarryOver,
+                categories: state.categories,
+                shifts: state.shifts,
+                transactions: state.transactions
+            };
+            safeSetItem(STORAGE_KEY, JSON.stringify(payload));
+        }
+
+        function toggleAutoCarryOver(checked) {
+            state.autoCarryOver = checked;
+            saveState();
+            renderSummaryBar();
+        }
+
+        function populateCategorySelects() {
+            const txCat = document.getElementById('txCategory');
+            const filterCat = document.getElementById('ledgerCatFilter');
+            if (!txCat || !filterCat) return;
+            const prevTx = txCat.value;
+            const prevFilter = filterCat.value;
+            txCat.innerHTML = state.categories.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+            filterCat.innerHTML = `<option value="all">All Categories</option>` + state.categories.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+            if (prevTx && state.categories.some(c => c.name === prevTx)) txCat.value = prevTx;
+            if (prevFilter && (prevFilter === 'all' || state.categories.some(c => c.name === prevFilter))) filterCat.value = prevFilter;
+        }
+
+        function applyCategoryDefaultColor(catName) {
+            const cat = state.categories.find(c => c.name === catName);
+            if (cat && cat.color) selectColor('tx', cat.color);
+        }
+
+        function openCategoryModal() {
+            renderCategoryManageList();
+            const m = document.getElementById('categoryModal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function closeCategoryModal() {
+            const m = document.getElementById('categoryModal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        function renderCategoryManageList() {
+            const list = document.getElementById('categoryManageList');
+            list.innerHTML = state.categories.map((c, idx) => `
+                <div class="flex items-center justify-between py-2.5 gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <input type="color" value="${c.color}" onchange="updateCategoryColor(${idx}, this.value)" class="w-7 h-7 rounded cursor-pointer border border-slate-200 p-0.5 bg-white">
+                        <span class="text-sm font-semibold text-slate-800">${c.name}</span>
+                        <span class="text-[10px] font-mono text-slate-400">${c.color}</span>
+                    </div>
+                    <button onclick="deleteCategory(${idx})" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50" title="Remove category">
+                        <i class="ph-bold ph-trash"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addCustomCategory(e) {
+            e.preventDefault();
+            const name = document.getElementById('newCatName').value.trim();
+            const color = document.getElementById('newCatColor').value;
+            if (!name || state.categories.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+                showToast('Category already exists.');
+                return;
+            }
+            pushUndo(`add category "${name}"`);
+            state.categories.push({ name, color });
+            saveState();
+            document.getElementById('newCatName').value = '';
+            populateCategorySelects();
+            renderCategoryManageList();
+            showToast(`Added "${name}" category!`);
+        }
+
+        function updateCategoryColor(idx, hex) {
+            pushUndo(`change color for "${state.categories[idx].name}"`);
+            state.categories[idx].color = hex.toUpperCase();
+            saveState();
+            renderCategoryManageList();
+            showToast('Category default color updated!');
+        }
+
+        function deleteCategory(idx) {
+            const removed = state.categories[idx];
+            pushUndo(`delete category "${removed.name}"`);
+            state.categories.splice(idx, 1);
+            saveState();
+            populateCategorySelects();
+            renderCategoryManageList();
+            showToast(`Removed "${removed.name}".`);
+        }
+
+        function calcCarryOverBefore(year, month) {
+            const cutoff = `${year}-${String(month + 1).padStart(2, '0')}`;
+            let prevShiftInc = 0;
+            if (state.autoIncludeShifts) {
+                state.shifts.filter(s => s.date < `${cutoff}-01`).forEach(s => {
+                    prevShiftInc += calcShiftMetrics(s.start, s.end, s.breakMins, s.wage).pay;
+                });
+            }
+            const prevTxInc = state.transactions.filter(t => t.type === 'income' && t.date < `${cutoff}-01`).reduce((a, t) => a + Number(t.amount), 0);
+            const prevTxExp = state.transactions.filter(t => t.type === 'expense' && t.date < `${cutoff}-01`).reduce((a, t) => a + Number(t.amount), 0);
+            return (prevShiftInc + prevTxInc) - prevTxExp;
+        }
+
+        function renderSummaryBar() {
+            const y = state.viewYear;
+            const m = state.viewMonth;
+            const monthPrefix = `${y}-${String(m + 1).padStart(2, '0')}`;
+
+            const monthShifts = state.shifts.filter(s => s.date.startsWith(monthPrefix));
+            let shiftEarnings = 0;
+            let shiftHours = 0;
+            monthShifts.forEach(s => {
+                const { hours, pay } = calcShiftMetrics(s.start, s.end, s.breakMins, s.wage);
+                shiftHours += hours;
+                shiftEarnings += pay;
+            });
+
+            const monthTxs = state.transactions.filter(t => t.date.startsWith(monthPrefix));
+            const ledgerIncome = monthTxs.filter(t => t.type === 'income').reduce((acc, t) => acc + Number(t.amount), 0);
+            const totalExpenses = monthTxs.filter(t => t.type === 'expense').reduce((acc, t) => acc + Number(t.amount), 0);
+            const expenseCount = monthTxs.filter(t => t.type === 'expense').length;
+
+            const broughtForward = state.autoCarryOver ? calcCarryOverBefore(y, m) : 0;
+            const totalIncome = state.autoIncludeShifts ? (ledgerIncome + shiftEarnings) : ledgerIncome;
+            const netBalance = totalIncome - totalExpenses + broughtForward;
+
+            const unpaidShared = state.transactions
+                .filter(t => t.isShared && !t.sharedPaid)
+                .reduce((acc, t) => acc + Number(t.sharedAmount || 0), 0);
+
+            document.getElementById('summaryShiftEarnings').textContent = fmtMoney(shiftEarnings);
+            document.getElementById('summaryShiftHours').textContent = `${shiftHours.toFixed(1)} hrs across ${monthShifts.length} shifts`;
+            document.getElementById('summaryBroughtForward').textContent = fmtMoney(broughtForward);
+            document.getElementById('summaryBroughtForwardSub').textContent = state.autoCarryOver ? 'Carried from prior months' : 'Carry-over disabled';
+            document.getElementById('summaryTotalIncome').textContent = fmtMoney(totalIncome);
+            document.getElementById('summaryIncomeBreakdown').textContent = state.autoIncludeShifts ? 'Includes all monthly shifts' : 'Ledger income only';
+            document.getElementById('summaryTotalExpenses').textContent = fmtMoney(totalExpenses);
+            document.getElementById('summaryExpenseCount').textContent = `${expenseCount} expense entries`;
+            document.getElementById('summaryNetBalance').textContent = fmtMoney(netBalance);
+            document.getElementById('summarySharedOwed').textContent = `Owed to me: ${fmtMoney(unpaidShared)}`;
+        }
+
+        function openClearModal() {
+            const modal = document.getElementById('clearDataModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeClearModal() {
+            const modal = document.getElementById('clearDataModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmClearAllData() {
+            state.shifts = [];
+            state.transactions = [];
+            saveState();
+            closeClearModal();
+            refreshAll();
+            showToast('All shifts and transactions permanently cleared.');
+        }
+
+        function switchTab(tab) {
+            ['calendar', 'budget', 'stats'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tab) {
+                    btn.classList.add('tab-active');
+                    btn.classList.remove('text-slate-600');
+                } else {
+                    btn.classList.remove('tab-active');
+                    btn.classList.add('text-slate-600');
+                }
+            });
+            if (tab === 'stats') {
+                renderExpenseCalendar();
+                setTimeout(renderCharts, 50);
+            }
+        }
+
+        function changeCurrency(val) {
+            state.currency = val;
+            document.getElementById('currencySelect').value = val;
+            document.getElementById('currencySelectMobile').value = val;
+            saveState();
+            refreshAll();
+        }
+
+        function toggleAutoIncludeShifts(checked) {
+            state.autoIncludeShifts = checked;
+            saveState();
+            renderSummaryBar();
+            renderCharts();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = msg;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 2800);
+        }
+
+        function buildColorGrids() {
+            const shiftGrid = document.getElementById('shiftColorGrid');
+            const txGrid = document.getElementById('txColorGrid');
+            shiftGrid.innerHTML = '';
+            txGrid.innerHTML = '';
+            PRESET_COLORS.forEach(hex => {
+                const sBtn = document.createElement('button');
+                sBtn.type = 'button';
+                sBtn.className = 'color-swatch w-full aspect-square rounded-md border border-black/10';
+                sBtn.style.backgroundColor = hex;
+                sBtn.title = hex;
+                sBtn.dataset.hex = hex;
+                sBtn.onclick = () => selectColor('shift', hex);
+                shiftGrid.appendChild(sBtn);
+
+                const tBtn = document.createElement('button');
+                tBtn.type = 'button';
+                tBtn.className = 'color-swatch w-full aspect-square rounded-md border border-black/10';
+                tBtn.style.backgroundColor = hex;
+                tBtn.title = hex;
+                tBtn.dataset.hex = hex;
+                tBtn.onclick = () => selectColor('tx', hex);
+                txGrid.appendChild(tBtn);
+            });
+        }
+
+        function selectColor(prefix, hex) {
+            hex = hex.toUpperCase();
+            document.getElementById(`${prefix}ColorPreview`).style.backgroundColor = hex;
+            document.getElementById(`${prefix}ColorHex`).value = hex;
+            document.getElementById(`${prefix}ColorNative`).value = /^#[0-9A-F]{6}$/i.test(hex) ? hex : '#6366F1';
+            const grid = document.getElementById(`${prefix}ColorGrid`);
+            if (grid) {
+                grid.querySelectorAll('.color-swatch').forEach(el => {
+                    el.classList.toggle('selected', el.dataset.hex.toUpperCase() === hex);
+                });
+            }
+        }
+
+        function syncColorHex(prefix, val) {
+            if (/^#[0-9A-F]{6}$/i.test(val)) selectColor(prefix, val);
+        }
+
+        function toggleInlinePalette(id) {
+            document.getElementById(id).classList.toggle('hidden');
+        }
+
+        function changeMonth(delta) {
+            state.viewMonth += delta;
+            if (state.viewMonth < 0) { state.viewMonth = 11; state.viewYear--; }
+            if (state.viewMonth > 11) { state.viewMonth = 0; state.viewYear++; }
+            renderCalendar();
+            renderExpenseCalendar();
+            renderSummaryBar();
+            renderMonthlyShiftsList();
+        }
+
+        function goToToday() {
+            const now = new Date();
+            state.viewYear = now.getFullYear();
+            state.viewMonth = now.getMonth();
+            renderCalendar();
+            renderExpenseCalendar();
+            renderSummaryBar();
+            renderMonthlyShiftsList();
+        }
+
+        function renderCalendar() {
+            const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+            document.getElementById('calendarMonthLabel').textContent = `${monthNames[state.viewMonth]} ${state.viewYear}`;
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+
+            const firstDay = new Date(state.viewYear, state.viewMonth, 1).getDay();
+            const daysInMonth = new Date(state.viewYear, state.viewMonth + 1, 0).getDate();
+            const todayStr = toDateStr(new Date());
+
+            for (let i = 0; i < firstDay; i++) {
+                const blank = document.createElement('div');
+                blank.className = 'calendar-day bg-slate-50/60 p-1.5 sm:p-2';
+                grid.appendChild(blank);
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const dayShifts = state.shifts.filter(s => s.date === dateStr).sort((a,b) => a.start.localeCompare(b.start));
+                const dayExp = state.transactions.filter(t => t.date === dateStr && t.type === 'expense').reduce((a, t) => a + Number(t.amount), 0);
+                const dayInc = state.transactions.filter(t => t.date === dateStr && t.type === 'income').reduce((a, t) => a + Number(t.amount), 0);
+                const isToday = dateStr === todayStr;
+
+                const cell = document.createElement('div');
+                cell.className = `calendar-day p-1.5 sm:p-2 cursor-pointer hover:bg-slate-50 flex flex-col gap-1 ${isToday ? 'bg-indigo-50/40' : ''}`;
+                cell.onclick = () => openShiftModal(null, dateStr);
+                cell.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold w-6 h-6 flex items-center justify-center rounded-full ${isToday ? 'bg-slate-900 text-white' : 'text-slate-700'}">${day}</span>
+                        ${dayShifts.length ? `<span class="text-[10px] font-bold text-slate-400 hidden sm:inline">${dayShifts.length}</span>` : ''}
+                    </div>
+                    ${(dayExp > 0 || dayInc > 0) ? `
+                        <div class="flex flex-wrap gap-x-1.5 text-[9px] sm:text-[10px] font-bold leading-tight">
+                            ${dayExp > 0 ? `<span class="text-rose-600">-${state.currency}${dayExp.toFixed(0)}</span>` : ''}
+                            ${dayInc > 0 ? `<span class="text-emerald-600">+${state.currency}${dayInc.toFixed(0)}</span>` : ''}
+                        </div>
+                    ` : ''}
+                `;
+
+                const list = document.createElement('div');
+                list.className = 'flex flex-col gap-1 overflow-hidden';
+                dayShifts.forEach(s => {
+                    const { pay } = calcShiftMetrics(s.start, s.end, s.breakMins, s.wage);
+                    const badge = document.createElement('div');
+                    badge.className = 'text-[10px] sm:text-[11px] font-semibold px-1.5 py-1 rounded-md text-white truncate shadow-sm hover:opacity-90 transition-opacity flex items-center justify-between gap-1';
+                    badge.style.backgroundColor = s.color || '#6366F1';
+                    badge.innerHTML = `<span class="truncate">${s.start} ${s.title}</span><span class="hidden md:inline opacity-90">${fmtMoney(pay)}</span>`;
+                    badge.onclick = (e) => { e.stopPropagation(); openShiftModal(s.id); };
+                    list.appendChild(badge);
+                });
+                cell.appendChild(list);
+                grid.appendChild(cell);
+            }
+        }
+
+        function renderExpenseCalendar() {
+            const grid = document.getElementById('expenseCalendarGrid');
+            const label = document.getElementById('expenseCalMonthLabel');
+            const totalBadge = document.getElementById('expenseCalMonthTotal');
+            if (!grid || !label || !totalBadge) return;
+
+            const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+            label.textContent = `${monthNames[state.viewMonth]} ${state.viewYear}`;
+            grid.innerHTML = '';
+
+            const firstDay = new Date(state.viewYear, state.viewMonth, 1).getDay();
+            const daysInMonth = new Date(state.viewYear, state.viewMonth + 1, 0).getDate();
+            const todayStr = toDateStr(new Date());
+            let monthTotal = 0;
+
+            for (let i = 0; i < firstDay; i++) {
+                const blank = document.createElement('div');
+                blank.className = 'min-h-[72px] sm:min-h-[82px] bg-slate-50/60 p-1.5 sm:p-2';
+                grid.appendChild(blank);
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const dayExpenses = state.transactions.filter(t => t.date === dateStr && t.type === 'expense');
+                const daySum = dayExpenses.reduce((acc, t) => acc + Number(t.amount), 0);
+                monthTotal += daySum;
+                const isToday = dateStr === todayStr;
+
+                const cell = document.createElement('div');
+                cell.className = `min-h-[68px] sm:min-h-[82px] px-0.5 py-1.5 sm:p-2 flex flex-col justify-between items-center text-center cursor-pointer hover:bg-rose-50/40 transition-colors ${isToday ? 'bg-indigo-50/40' : ''}`;
+                cell.onclick = () => {
+                    document.getElementById('txDate').value = dateStr;
+                    setTxType('expense');
+                    switchTab('budget');
+                };
+                cell.innerHTML = `
+                    <span class="text-[11px] sm:text-xs font-semibold w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full ${isToday ? 'bg-slate-900 text-white' : 'text-slate-700'}">${day}</span>
+                    <div class="w-full mt-0.5">
+                        ${daySum > 0
+                            ? `<div class="text-[10px] sm:text-xs font-bold text-rose-600 bg-rose-50 border border-rose-100 rounded px-0.5 sm:px-1 py-0.5 leading-tight tracking-tight break-all">
+                                   <span class="sm:hidden">-${Math.round(daySum)}</span>
+                                   <span class="hidden sm:inline">-${state.currency}${daySum.toFixed(0)}</span>
+                               </div>
+                               <div class="hidden sm:block text-[9px] text-slate-400 font-medium mt-0.5">${dayExpenses.length} item${dayExpenses.length > 1 ? 's' : ''}</div>`
+                            : `<div class="text-[10px] text-slate-300 font-medium">—</div>`
+                        }
+                    </div>
+                `;
+                grid.appendChild(cell);
+            }
+            totalBadge.textContent = `Total: ${fmtMoney(monthTotal)}`;
+        }
+
+        function renderMonthlyShiftsList() {
+            const container = document.getElementById('monthlyShiftsList');
+            const badge = document.getElementById('monthShiftBadge');
+            if (!container) return;
+
+            const monthPrefix = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}`;
+            const shifts = state.shifts
+                .filter(s => s.date.startsWith(monthPrefix))
+                .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+
+            if (badge) badge.textContent = `${shifts.length} shift${shifts.length === 1 ? '' : 's'}`;
+            if (!shifts.length) {
+                container.innerHTML = `<div class="text-center py-8 text-sm text-slate-400">No shifts logged this month yet. Click any date on the calendar or "New Shift" to add one!</div>`;
+                return;
+            }
+            container.innerHTML = shifts.map(s => {
+                const { hours, pay } = calcShiftMetrics(s.start, s.end, s.breakMins, s.wage);
+                return `
+                    <div onclick="openShiftModal('${s.id}')" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl border border-slate-100 hover:border-slate-300 bg-slate-50/50 hover:bg-white cursor-pointer transition-all">
+                        <div class="flex items-center gap-3">
+                            <div class="w-3.5 h-10 rounded-full shrink-0" style="background-color: ${s.color || '#6366F1'}"></div>
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-sm font-bold text-slate-900">${s.title}</span>
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${s.paid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+                                        ${s.paid ? 'Paid' : 'Pending'}
+                                    </span>
+                                </div>
+                                <div class="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+                                    <span><i class="ph ph-calendar-blank"></i> ${s.date}</span>
+                                    <span><i class="ph ph-clock"></i> ${s.start}–${s.end} (${hours.toFixed(1)}h)</span>
+                                    ${s.location ? `<span><i class="ph ph-map-pin"></i> ${s.location}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-right pl-6 sm:pl-0">
+                            <div class="text-sm font-bold text-slate-900">${fmtMoney(pay)}</div>
+                            <div class="text-[11px] text-slate-500">${fmtMoney(s.wage)}/hr</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openShiftModal(id = null, defaultDate = null) {
+            const modal = document.getElementById('shiftModal');
+            document.getElementById('shiftForm').reset();
+            if (id) {
+                const s = state.shifts.find(x => x.id === id);
+                if (!s) return;
+                document.getElementById('shiftModalTitle').textContent = 'Edit Work Shift';
+                document.getElementById('shiftId').value = s.id;
+                document.getElementById('shiftTitle').value = s.title;
+                document.getElementById('shiftLocation').value = s.location || '';
+                document.getElementById('shiftDate').value = s.date;
+                document.getElementById('shiftStart').value = s.start;
+                document.getElementById('shiftEnd').value = s.end;
+                document.getElementById('shiftWage').value = s.wage;
+                document.getElementById('shiftBreak').value = s.breakMins || 0;
+                document.getElementById('shiftNotes').value = s.notes || '';
+                document.getElementById('shiftPaid').checked = !!s.paid;
+                selectColor('shift', s.color || '#6366F1');
+                document.getElementById('shiftDeleteBtn').classList.remove('hidden');
+                document.getElementById('shiftGoogleCalBtn').classList.remove('hidden');
+            } else {
+                document.getElementById('shiftModalTitle').textContent = 'Add Work Shift';
+                document.getElementById('shiftId').value = '';
+                document.getElementById('shiftDate').value = defaultDate || toDateStr(new Date());
+                document.getElementById('shiftStart').value = '09:00';
+                document.getElementById('shiftEnd').value = '17:00';
+                document.getElementById('shiftWage').value = 65;
+                document.getElementById('shiftBreak').value = 30;
+                selectColor('shift', '#6366F1');
+                document.getElementById('shiftDeleteBtn').classList.add('hidden');
+                document.getElementById('shiftGoogleCalBtn').classList.add('hidden');
+            }
+            updateShiftCalculation();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeShiftModal() {
+            const modal = document.getElementById('shiftModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function updateShiftCalculation() {
+            const { hours, pay } = calcShiftMetrics(
+                document.getElementById('shiftStart').value,
+                document.getElementById('shiftEnd').value,
+                document.getElementById('shiftBreak').value,
+                document.getElementById('shiftWage').value
+            );
+            document.getElementById('shiftCalcHours').textContent = `${hours.toFixed(2)} hrs`;
+            document.getElementById('shiftCalcPay').textContent = fmtMoney(pay);
+        }
+
+        function saveShift(e) {
+            e.preventDefault();
+            pushUndo('save shift');
+            const id = document.getElementById('shiftId').value || `sh_${Date.now()}`;
+            const entry = {
+                id,
+                title: document.getElementById('shiftTitle').value.trim(),
+                location: document.getElementById('shiftLocation').value.trim(),
+                date: document.getElementById('shiftDate').value,
+                start: document.getElementById('shiftStart').value,
+                end: document.getElementById('shiftEnd').value,
+                wage: Number(document.getElementById('shiftWage').value),
+                breakMins: Number(document.getElementById('shiftBreak').value) || 0,
+                color: document.getElementById('shiftColorHex').value || '#6366F1',
+                notes: document.getElementById('shiftNotes').value.trim(),
+                paid: document.getElementById('shiftPaid').checked
+            };
+            const idx = state.shifts.findIndex(x => x.id === id);
+            if (idx >= 0) { state.shifts[idx] = entry; showToast('Shift updated!'); }
+            else { state.shifts.push(entry); showToast('Shift added to calendar!'); }
+            saveState();
+            closeShiftModal();
+            refreshAll();
+        }
+
+        function deleteShift() {
+            const id = document.getElementById('shiftId').value;
+            if (!id) return;
+            pushUndo('delete shift');
+            state.shifts = state.shifts.filter(s => s.id !== id);
+            saveState();
+            closeShiftModal();
+            refreshAll();
+            showToast('Shift deleted.');
+        }
+
+        function exportShiftsICS() {
+            if (!state.shifts.length) { showToast('No shifts to export.'); return; }
+            const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ShiftFlow//Work Shift Calendar//EN'];
+            state.shifts.forEach(s => {
+                const { hours, pay } = calcShiftMetrics(s.start, s.end, s.breakMins, s.wage);
+                const d = s.date.replace(/-/g, '');
+                const st = s.start.replace(/:/g, '') + '00';
+                const en = s.end.replace(/:/g, '') + '00';
+                lines.push('BEGIN:VEVENT', `UID:${s.id}@shiftflow`, `DTSTART:${d}T${st}`, `DTEND:${d}T${en}`, `SUMMARY:${s.title}`);
+                if (s.location) lines.push(`LOCATION:${s.location}`);
+                lines.push(`DESCRIPTION:Wage: ${fmtMoney(s.wage)}/hr | Est. Pay: ${fmtMoney(pay)} (${hours.toFixed(1)}h)${s.notes ? ' | ' + s.notes : ''}`, 'END:VEVENT');
+            });
+            lines.push('END:VCALENDAR');
+            const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `shiftflow-shifts-${toDateStr(new Date())}.ics`;
+            a.click();
+            showToast('Calendar (.ics) file downloaded!');
+        }
+
+        function openGoogleCalendarForShift() {
+            const title = document.getElementById('shiftTitle').value || 'Work Shift';
+            const loc = document.getElementById('shiftLocation').value || '';
+            const date = document.getElementById('shiftDate').value.replace(/-/g, '');
+            const start = document.getElementById('shiftStart').value.replace(/:/g, '') + '00';
+            const end = document.getElementById('shiftEnd').value.replace(/:/g, '') + '00';
+            const wage = document.getElementById('shiftWage').value;
+            const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${date}T${start}/${date}T${end}&location=${encodeURIComponent(loc)}&details=${encodeURIComponent('Hourly wage: ' + fmtMoney(wage))}`;
+            window.open(url, '_blank');
+        }
+
+        function toggleSharedFields() {
+            document.getElementById('txSharedFields').classList.toggle('hidden', !document.getElementById('txIsShared').checked);
+        }
+
+        function splitHalf() {
+            const total = Number(document.getElementById('txAmount').value) || 0;
+            document.getElementById('txSharedAmount').value = (total / 2).toFixed(2);
+        }
+
+        function markSharedPaid(id) {
+            const tx = state.transactions.find(t => t.id === id);
+            if (!tx) return;
+            pushUndo(`mark shared "${tx.title}" paid`);
+            tx.sharedPaid = true;
+            saveState();
+            refreshAll();
+            showToast(`Marked paid back by ${tx.sharedPerson || 'friend'}!`);
+        }
+
+        function markSharedPaidAndSubtract(id) {
+            const tx = state.transactions.find(t => t.id === id);
+            if (!tx) return;
+            const owed = Number(tx.sharedAmount || 0);
+            if (owed <= 0) { markSharedPaid(id); return; }
+            pushUndo(`paid & subtract "${tx.title}"`);
+            tx.originalAmount = Number(tx.amount);
+            tx.amount = Math.max(0, Number((tx.amount - owed).toFixed(2)));
+            tx.subtractedAmount = owed;
+            tx.sharedPaid = true;
+            if (!tx.title.includes('(Subtracted')) {
+                tx.title = `${tx.title} (Subtracted ${fmtMoney(owed)} repaid by ${tx.sharedPerson || 'friend'})`;
+            }
+            saveState();
+            refreshAll();
+            showToast(`Subtracted ${fmtMoney(owed)} and marked as paid!`);
+        }
+
+        function setTxType(type) {
+            document.getElementById('txType').value = type;
+            const expBtn = document.getElementById('txTypeExpenseBtn');
+            const incBtn = document.getElementById('txTypeIncomeBtn');
+            if (type === 'expense') {
+                expBtn.className = 'py-2 rounded-lg text-sm font-semibold bg-white text-rose-600 shadow-sm transition-all flex items-center justify-center gap-1.5';
+                incBtn.className = 'py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-emerald-600 transition-all flex items-center justify-center gap-1.5';
+            } else {
+                incBtn.className = 'py-2 rounded-lg text-sm font-semibold bg-white text-emerald-600 shadow-sm transition-all flex items-center justify-center gap-1.5';
+                expBtn.className = 'py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-rose-600 transition-all flex items-center justify-center gap-1.5';
+            }
+        }
+
+        function saveTransaction(e) {
+            e.preventDefault();
+            pushUndo('save transaction');
+            const id = document.getElementById('txId').value || `tx_${Date.now()}`;
+            const isShared = document.getElementById('txIsShared').checked;
+            const tx = {
+                id,
+                type: document.getElementById('txType').value,
+                title: document.getElementById('txTitle').value.trim(),
+                amount: Number(document.getElementById('txAmount').value),
+                date: document.getElementById('txDate').value,
+                category: document.getElementById('txCategory').value,
+                color: document.getElementById('txColorHex').value || '#3B82F6',
+                isShared,
+                sharedPerson: isShared ? document.getElementById('txSharedPerson').value.trim() : '',
+                sharedAmount: isShared ? Number(document.getElementById('txSharedAmount').value || 0) : 0,
+                sharedPaid: isShared ? document.getElementById('txSharedPaid').checked : false
+            };
+            const idx = state.transactions.findIndex(x => x.id === id);
+            if (idx >= 0) { state.transactions[idx] = tx; showToast('Transaction updated!'); }
+            else { state.transactions.push(tx); showToast('Transaction saved!'); }
+            saveState();
+            resetTxForm();
+            refreshAll();
+        }
+
+        function editTransaction(id) {
+            const tx = state.transactions.find(x => x.id === id);
+            if (!tx) return;
+            document.getElementById('txFormTitle').textContent = 'Edit Transaction';
+            document.getElementById('txCancelEditBtn').classList.remove('hidden');
+            document.getElementById('txId').value = tx.id;
+            setTxType(tx.type);
+            document.getElementById('txTitle').value = tx.title;
+            document.getElementById('txAmount').value = tx.amount;
+            document.getElementById('txDate').value = tx.date;
+            document.getElementById('txCategory').value = tx.category;
+            selectColor('tx', tx.color || '#3B82F6');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function deleteTransaction(id) {
+            pushUndo('delete transaction');
+            state.transactions = state.transactions.filter(t => t.id !== id);
+            saveState();
+            refreshAll();
+            showToast('Transaction deleted.');
+        }
+
+        function resetTxForm() {
+            document.getElementById('txForm').reset();
+            document.getElementById('txId').value = '';
+            document.getElementById('txFormTitle').textContent = 'Add Transaction';
+            document.getElementById('txCancelEditBtn').classList.add('hidden');
+            document.getElementById('txDate').value = toDateStr(new Date());
+            setTxType('expense');
+            selectColor('tx', '#3B82F6');
+        }
+
+        function syncShiftsToLedger() {
+            let added = 0;
+            state.shifts.forEach(s => {
+                if (!s.paid) {
+                    const { pay } = calcShiftMetrics(s.start, s.end, s.breakMins, s.wage);
+                    if (pay > 0) {
+                        state.transactions.push({
+                            id: `tx_sh_${s.id}`,
+                            type: 'income',
+                            title: `Shift: ${s.title}${s.location ? ` (${s.location})` : ''}`,
+                            amount: Number(pay.toFixed(2)),
+                            date: s.date,
+                            category: 'Work Shift',
+                            color: s.color || '#6366F1'
+                        });
+                        s.paid = true;
+                        added++;
+                    }
+                }
+            });
+            if (added > 0) {
+                state.autoIncludeShifts = false;
+                document.getElementById('autoIncludeShiftsToggle').checked = false;
+                saveState();
+                refreshAll();
+                showToast(`Synced ${added} shifts to ledger!`);
+            } else {
+                showToast('No unpaid shifts to sync.');
+            }
+        }
+
+        function renderLedger() {
+            const q = document.getElementById('ledgerSearch').value.toLowerCase();
+            const typeFilter = document.getElementById('ledgerTypeFilter').value;
+            const catFilter = document.getElementById('ledgerCatFilter').value;
+
+            const filtered = state.transactions
+                .filter(t => {
+                    if (typeFilter === 'all') return true;
+                    if (typeFilter === 'shared_unpaid') return t.isShared && !t.sharedPaid;
+                    if (typeFilter === 'shared_all') return !!t.isShared;
+                    return t.type === typeFilter;
+                })
+                .filter(t => catFilter === 'all' || t.category === catFilter)
+                .filter(t => t.title.toLowerCase().includes(q) || t.category.toLowerCase().includes(q) || (t.sharedPerson || '').toLowerCase().includes(q))
+                .sort((a,b) => b.date.localeCompare(a.date));
+
+            const container = document.getElementById('ledgerList');
+            if (!filtered.length) {
+                container.innerHTML = `<div class="text-center py-10 text-sm text-slate-400">No transactions yet. Use the form to add your first income or expense!</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(t => `
+                <div class="py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/60 px-2 rounded-xl transition-colors">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background-color: ${t.color || (t.type === 'income' ? '#10B981' : '#F43F5E')}">
+                            <i class="ph-bold ${t.type === 'income' ? 'ph-arrow-up-right' : 'ph-arrow-down-right'}"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold text-slate-900 truncate">${t.title}</div>
+                            <div class="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
+                                <span class="font-medium">${t.category}</span>
+                                <span>•</span>
+                                <span>${t.date}</span>
+                                ${t.isShared ? `
+                                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${t.sharedPaid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+                                        Shared w/ ${t.sharedPerson || 'Friend'}: ${fmtMoney(t.sharedAmount)} (${t.sharedPaid ? (t.subtractedAmount ? 'Paid & Subtracted' : 'Paid') : 'Owed'})
+                                    </span>
+                                ` : ''}
+                                ${t.originalAmount !== undefined ? `
+                                    <span class="text-[10px] text-slate-400 line-through">Was ${fmtMoney(t.originalAmount)}</span>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                        ${(t.isShared && !t.sharedPaid && Number(t.sharedAmount || 0) > 0) ? `
+                            <button onclick="markSharedPaidAndSubtract('${t.id}')" class="px-2 py-1 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg transition-colors" title="Subtract owed amount from this expense and mark as paid">
+                                Paid &amp; Subtract
+                            </button>
+                            <button onclick="markSharedPaid('${t.id}')" class="px-2 py-1 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-colors" title="Mark as paid without changing the expense amount">
+                                Mark Paid
+                            </button>
+                        ` : (t.isShared && !t.sharedPaid ? `
+                            <button onclick="markSharedPaid('${t.id}')" class="px-2 py-1 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-colors">
+                                Mark Paid
+                            </button>
+                        ` : '')}
+                        <span class="text-sm font-bold ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">
+                            ${t.type === 'income' ? '+' : '-'}${fmtMoney(t.amount)}
+                        </span>
+                        <div class="flex items-center gap-1">
+                            <button onclick="editTransaction('${t.id}')" class="p-1.5 text-slate-400 hover:text-slate-800 rounded-lg hover:bg-slate-200/70 transition-colors" title="Edit">
+                                <i class="ph-bold ph-pencil-simple"></i>
+                            </button>
+                            <button onclick="deleteTransaction('${t.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors" title="Delete">
+                                <i class="ph-bold ph-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderCharts() {
+            if (document.getElementById('view-stats').classList.contains('hidden')) return;
+            Object.keys(charts).forEach(k => { if (charts[k]) charts[k].destroy(); });
+
+            const monthLabels = [], incomeData = [], expenseData = [];
+            for (let i = 5; i >= 0; i--) {
+                const dt = new Date(state.viewYear, state.viewMonth - i, 1);
+                const prefix = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+                monthLabels.push(dt.toLocaleString('default', { month: 'short', year: '2-digit' }));
+                const shPay = state.shifts.filter(s => s.date.startsWith(prefix)).reduce((a, s) => a + calcShiftMetrics(s.start, s.end, s.breakMins, s.wage).pay, 0);
+                const txInc = state.transactions.filter(t => t.type === 'income' && t.date.startsWith(prefix)).reduce((a, t) => a + Number(t.amount), 0);
+                const txExp = state.transactions.filter(t => t.type === 'expense' && t.date.startsWith(prefix)).reduce((a, t) => a + Number(t.amount), 0);
+                incomeData.push(Number(((state.autoIncludeShifts ? shPay : 0) + txInc).toFixed(2)));
+                expenseData.push(Number(txExp.toFixed(2)));
+            }
+
+            charts.incomeExpense = new Chart(document.getElementById('incomeExpenseChart'), {
+                type: 'bar',
+                data: {
+                    labels: monthLabels,
+                    datasets: [
+                        { label: 'Total Income', data: incomeData, backgroundColor: '#10B981', borderRadius: 8 },
+                        { label: 'Total Expenses', data: expenseData, backgroundColor: '#F43F5E', borderRadius: 8 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true } } }
+            });
+
+            const catMap = {};
+            state.transactions.filter(t => t.type === 'expense').forEach(t => { catMap[t.category] = (catMap[t.category] || 0) + Number(t.amount); });
+            const catLabels = Object.keys(catMap), catValues = Object.values(catMap);
+            charts.expenseCategory = new Chart(document.getElementById('expenseCategoryChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: catLabels.length ? catLabels : ['No Expenses'],
+                    datasets: [{ data: catValues.length ? catValues : [1], backgroundColor: catValues.length ? ['#F43F5E','#3B82F6','#F59E0B','#10B981','#8B5CF6','#EC4899','#06B6D4','#64748B'] : ['#E2E8F0'] }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '62%' }
+            });
+
+            const jobMap = {}, jobColors = {};
+            state.shifts.forEach(s => {
+                const { pay } = calcShiftMetrics(s.start, s.end, s.breakMins, s.wage);
+                jobMap[s.title] = (jobMap[s.title] || 0) + pay;
+                jobColors[s.title] = s.color || '#6366F1';
+            });
+            const jobLabels = Object.keys(jobMap);
+            charts.jobEarnings = new Chart(document.getElementById('jobEarningsChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: jobLabels.length ? jobLabels : ['No Shifts'],
+                    datasets: [{ data: jobLabels.length ? jobLabels.map(l => jobMap[l]) : [1], backgroundColor: jobLabels.length ? jobLabels.map(l => jobColors[l]) : ['#E2E8F0'] }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '62%' }
+            });
+        }
+
+        function exportJSON() {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `shiftflow-backup-${toDateStr(new Date())}.json`;
+            a.click();
+            showToast('JSON backup downloaded!');
+        }
+
+        function exportCSV() {
+            let csv = 'RecordType,Date,Title,CategoryOrLocation,Start,End,Hours,Wage,Amount,Paid,Color\n';
+            state.shifts.forEach(s => {
+                const { hours, pay } = calcShiftMetrics(s.start, s.end, s.breakMins, s.wage);
+                csv += `Shift,${s.date},"${s.title}","${s.location}",${s.start},${s.end},${hours.toFixed(2)},${s.wage},${pay.toFixed(2)},${s.paid},${s.color}\n`;
+            });
+            state.transactions.forEach(t => {
+                csv += `${t.type},${t.date},"${t.title}","${t.category}",,,,,${t.amount},true,${t.color}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `shiftflow-export-${toDateStr(new Date())}.csv`;
+            a.click();
+            showToast('CSV exported!');
+        }
+
+        function importJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(reader.result);
+                    if (Array.isArray(data.shifts) && Array.isArray(data.transactions)) {
+                        state.shifts = data.shifts;
+                        state.transactions = data.transactions;
+                        if (data.currency) state.currency = data.currency;
+                        if (typeof data.autoIncludeShifts === 'boolean') state.autoIncludeShifts = data.autoIncludeShifts;
+                        saveState();
+                        refreshAll();
+                        showToast('Backup restored successfully!');
+                    } else {
+                        showToast('Invalid backup file format.');
+                    }
+                } catch {
+                    showToast('Failed to read JSON file.');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        let calcExpr = '';
+        function toggleCalculator() {
+            document.getElementById('calculatorModal').classList.toggle('hidden');
+        }
+        function calcInput(val) {
+            const disp = document.getElementById('calcDisplay');
+            if (val === 'C') { calcExpr = ''; disp.value = '0'; }
+            else if (val === '⌫') { calcExpr = calcExpr.slice(0, -1); disp.value = calcExpr || '0'; }
+            else if (val === '=') {
+                try {
+                    const result = Function(`"use strict"; return (${calcExpr.replace(/%/g, '/100')})`)();
+                    calcExpr = Number.isFinite(result) ? String(Number(result.toFixed(4))) : '0';
+                    disp.value = calcExpr;
+                } catch { disp.value = 'Error'; calcExpr = ''; }
+            } else { calcExpr += val; disp.value = calcExpr; }
+        }
+        function useCalcResult() {
+            const val = parseFloat(document.getElementById('calcDisplay').value);
+            if (!isNaN(val)) {
+                document.getElementById('txAmount').value = val.toFixed(2);
+                switchTab('budget');
+                toggleCalculator();
+                showToast(`Inserted ${val.toFixed(2)} into amount field!`);
+            }
+        }
+
+        function refreshAll() {
+            populateCategorySelects();
+            renderSummaryBar();
+            renderCalendar();
+            renderExpenseCalendar();
+            renderMonthlyShiftsList();
+            renderLedger();
+            renderCharts();
+            updateUndoButtons();
+        }
+
+        window.onload = () => {
+            buildColorGrids();
+            loadState();
+            populateCategorySelects();
+            document.getElementById('txDate').value = toDateStr(new Date());
+            applyCategoryDefaultColor('Food');
+            selectColor('shift', '#6366F1');
+            refreshAll();
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+        };
+    </script>
+</body>
+</html>
