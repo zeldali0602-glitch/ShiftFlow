@@ -443,11 +443,12 @@
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
                 <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h3 class="text-base font-bold text-slate-900">Daily Expense Calendar</h3>
-                        <p class="text-xs text-slate-500">Sum of all expenses per day displayed directly below each date.</p>
+                        <h3 class="text-base font-bold text-slate-900">Daily Income &amp; Expense Calendar</h3>
+                        <p class="text-xs text-slate-500">Sum of daily income &amp; expenses displayed below each date.</p>
                     </div>
-                    <div class="flex items-center gap-3">
-                        <span id="expenseCalMonthTotal" class="text-xs font-bold bg-rose-50 text-rose-600 px-3 py-1.5 rounded-full">Total: HK$0.00</span>
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <span id="expenseCalMonthIncome" class="text-xs font-bold bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-full">In: HK$0.00</span>
+                        <span id="expenseCalMonthTotal" class="text-xs font-bold bg-rose-50 text-rose-600 px-3 py-1.5 rounded-full">Out: HK$0.00</span>
                         <div class="flex items-center bg-slate-100 rounded-xl p-1">
                             <button onclick="changeMonth(-1)" class="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-all shadow-sm" title="Previous Month">
                                 <i class="ph-bold ph-caret-left"></i>
@@ -518,10 +519,10 @@
                         <button onclick="exportJSON()" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl transition-colors">
                             <i class="ph-bold ph-download-simple text-base"></i> Backup JSON
                         </button>
-                        <label class="inline-flex items-center gap-1.5 text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2.5 rounded-xl transition-colors cursor-pointer">
+                        <button type="button" onclick="document.getElementById('importJsonInput').click()" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2.5 rounded-xl transition-colors cursor-pointer">
                             <i class="ph-bold ph-upload-simple text-base"></i> Restore JSON
-                            <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
-                        </label>
+                        </button>
+                        <input id="importJsonInput" type="file" accept=".json,application/json,text/plain,*/*" onchange="importJSON(event)" class="hidden">
                         <button onclick="openClearModal()" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 rounded-xl shadow-sm transition-colors">
                             <i class="ph-bold ph-trash text-base"></i> Clear All Data
                         </button>
@@ -1202,8 +1203,6 @@
             for (let day = 1; day <= daysInMonth; day++) {
                 const dateStr = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                 const dayShifts = state.shifts.filter(s => s.date === dateStr).sort((a,b) => a.start.localeCompare(b.start));
-                const dayExp = state.transactions.filter(t => t.date === dateStr && t.type === 'expense').reduce((a, t) => a + Number(t.amount), 0);
-                const dayInc = state.transactions.filter(t => t.date === dateStr && t.type === 'income').reduce((a, t) => a + Number(t.amount), 0);
                 const isToday = dateStr === todayStr;
 
                 const cell = document.createElement('div');
@@ -1214,12 +1213,6 @@
                         <span class="text-xs font-semibold w-6 h-6 flex items-center justify-center rounded-full ${isToday ? 'bg-slate-900 text-white' : 'text-slate-700'}">${day}</span>
                         ${dayShifts.length ? `<span class="text-[10px] font-bold text-slate-400 hidden sm:inline">${dayShifts.length}</span>` : ''}
                     </div>
-                    ${(dayExp > 0 || dayInc > 0) ? `
-                        <div class="flex flex-wrap gap-x-1.5 text-[9px] sm:text-[10px] font-bold leading-tight">
-                            ${dayExp > 0 ? `<span class="text-rose-600">-${state.currency}${dayExp.toFixed(0)}</span>` : ''}
-                            ${dayInc > 0 ? `<span class="text-emerald-600">+${state.currency}${dayInc.toFixed(0)}</span>` : ''}
-                        </div>
-                    ` : ''}
                 `;
 
                 const list = document.createElement('div');
@@ -1242,6 +1235,7 @@
             const grid = document.getElementById('expenseCalendarGrid');
             const label = document.getElementById('expenseCalMonthLabel');
             const totalBadge = document.getElementById('expenseCalMonthTotal');
+            const incomeBadge = document.getElementById('expenseCalMonthIncome');
             if (!grid || !label || !totalBadge) return;
 
             const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -1251,41 +1245,59 @@
             const firstDay = new Date(state.viewYear, state.viewMonth, 1).getDay();
             const daysInMonth = new Date(state.viewYear, state.viewMonth + 1, 0).getDate();
             const todayStr = toDateStr(new Date());
-            let monthTotal = 0;
+            let monthExpTotal = 0;
+            let monthIncTotal = 0;
 
             for (let i = 0; i < firstDay; i++) {
                 const blank = document.createElement('div');
-                blank.className = 'min-h-[72px] sm:min-h-[82px] bg-slate-50/60 p-1.5 sm:p-2';
+                blank.className = 'min-h-[72px] sm:min-h-[88px] bg-slate-50/60 p-1.5 sm:p-2';
                 grid.appendChild(blank);
             }
 
             for (let day = 1; day <= daysInMonth; day++) {
                 const dateStr = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                 const dayExpenses = state.transactions.filter(t => t.date === dateStr && t.type === 'expense');
-                const daySum = dayExpenses.reduce((acc, t) => acc + Number(t.amount), 0);
-                monthTotal += daySum;
+                const dayIncomes = state.transactions.filter(t => t.date === dateStr && t.type === 'income');
+                const dayExpSum = dayExpenses.reduce((acc, t) => acc + Number(t.amount), 0);
+                const dayIncSum = dayIncomes.reduce((acc, t) => acc + Number(t.amount), 0);
+                monthExpTotal += dayExpSum;
+                monthIncTotal += dayIncSum;
                 const isToday = dateStr === todayStr;
 
                 const cell = document.createElement('div');
-                cell.className = `min-h-[72px] sm:min-h-[82px] p-1.5 sm:p-2 flex flex-col justify-between items-center text-center cursor-pointer hover:bg-rose-50/40 transition-colors ${isToday ? 'bg-indigo-50/40' : ''}`;
+                cell.className = `min-h-[72px] sm:min-h-[88px] px-0.5 py-1.5 sm:p-2 flex flex-col justify-between items-center text-center cursor-pointer hover:bg-slate-50 transition-colors ${isToday ? 'bg-indigo-50/40' : ''}`;
                 cell.onclick = () => {
                     document.getElementById('txDate').value = dateStr;
                     setTxType('expense');
                     switchTab('budget');
                 };
                 cell.innerHTML = `
-                    <span class="text-xs font-semibold w-6 h-6 flex items-center justify-center rounded-full ${isToday ? 'bg-slate-900 text-white' : 'text-slate-700'}">${day}</span>
-                    <div class="w-full mt-1">
-                        ${daySum > 0
-                            ? `<div class="text-[10px] sm:text-xs font-bold text-rose-600 bg-rose-50 border border-rose-100 rounded-md px-1 py-0.5 truncate">-${state.currency}${daySum.toFixed(0)}</div>
-                               <div class="text-[9px] text-slate-400 font-medium mt-0.5">${dayExpenses.length} item${dayExpenses.length > 1 ? 's' : ''}</div>`
-                            : `<div class="text-[10px] text-slate-300 font-medium">—</div>`
+                    <span class="text-[11px] sm:text-xs font-semibold w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full ${isToday ? 'bg-slate-900 text-white' : 'text-slate-700'}">${day}</span>
+                    <div class="w-full mt-0.5 flex flex-col gap-0.5">
+                        ${dayIncSum > 0
+                            ? `<div class="text-[10px] sm:text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded px-0.5 sm:px-1 py-0.5 leading-tight tracking-tight break-all">
+                                   <span class="sm:hidden">+${Math.round(dayIncSum)}</span>
+                                   <span class="hidden sm:inline">+${state.currency}${dayIncSum.toFixed(0)}</span>
+                               </div>`
+                            : ''
+                        }
+                        ${dayExpSum > 0
+                            ? `<div class="text-[10px] sm:text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-100 rounded px-0.5 sm:px-1 py-0.5 leading-tight tracking-tight break-all">
+                                   <span class="sm:hidden">-${Math.round(dayExpSum)}</span>
+                                   <span class="hidden sm:inline">-${state.currency}${dayExpSum.toFixed(0)}</span>
+                               </div>`
+                            : ''
+                        }
+                        ${(dayIncSum === 0 && dayExpSum === 0)
+                            ? `<div class="text-[10px] text-slate-300 font-medium">—</div>`
+                            : ''
                         }
                     </div>
                 `;
                 grid.appendChild(cell);
             }
-            totalBadge.textContent = `Total: ${fmtMoney(monthTotal)}`;
+            if (incomeBadge) incomeBadge.textContent = `In: ${fmtMoney(monthIncTotal)}`;
+            totalBadge.textContent = `Out: ${fmtMoney(monthExpTotal)}`;
         }
 
         function renderMonthlyShiftsList() {
