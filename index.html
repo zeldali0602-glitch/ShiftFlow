@@ -269,7 +269,7 @@
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <button onclick="exportShiftsICS()" class="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all" title="Download .ics file for Apple or Google Calendar">
+                        <button onclick="exportShiftsICS()" class="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all" title="Download .ics file with events named 'Zelda work'">
                             <i class="ph-bold ph-calendar-plus"></i> Sync Calendar (.ics)
                         </button>
                         <button onclick="openShiftModal()" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl shadow-sm transition-all">
@@ -1442,27 +1442,27 @@
                 const d = s.date.replace(/-/g, '');
                 const st = s.start.replace(/:/g, '') + '00';
                 const en = s.end.replace(/:/g, '') + '00';
-                lines.push('BEGIN:VEVENT', `UID:${s.id}@shiftflow`, `DTSTART:${d}T${st}`, `DTEND:${d}T${en}`, `SUMMARY:${s.title}`);
+                lines.push('BEGIN:VEVENT', `UID:${s.id}@shiftflow`, `DTSTART:${d}T${st}`, `DTEND:${d}T${en}`, `SUMMARY:Zelda work`);
                 if (s.location) lines.push(`LOCATION:${s.location}`);
-                lines.push(`DESCRIPTION:Wage: ${fmtMoney(s.wage)}/hr | Est. Pay: ${fmtMoney(pay)} (${hours.toFixed(1)}h)${s.notes ? ' | ' + s.notes : ''}`, 'END:VEVENT');
+                lines.push(`DESCRIPTION:Job: ${s.title} | Wage: ${fmtMoney(s.wage)}/hr | Est. Pay: ${fmtMoney(pay)} (${hours.toFixed(1)}h)${s.notes ? ' | ' + s.notes : ''}`, 'END:VEVENT');
             });
             lines.push('END:VCALENDAR');
             const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = `shiftflow-shifts-${toDateStr(new Date())}.ics`;
+            a.download = `zelda-work-shifts-${toDateStr(new Date())}.ics`;
             a.click();
-            showToast('Calendar (.ics) file downloaded!');
+            showToast('Downloaded "Zelda work" (.ics)! Select your Family calendar when importing.');
         }
 
         function openGoogleCalendarForShift() {
-            const title = document.getElementById('shiftTitle').value || 'Work Shift';
+            const jobTitle = document.getElementById('shiftTitle').value || 'Work Shift';
             const loc = document.getElementById('shiftLocation').value || '';
             const date = document.getElementById('shiftDate').value.replace(/-/g, '');
             const start = document.getElementById('shiftStart').value.replace(/:/g, '') + '00';
             const end = document.getElementById('shiftEnd').value.replace(/:/g, '') + '00';
             const wage = document.getElementById('shiftWage').value;
-            const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${date}T${start}/${date}T${end}&location=${encodeURIComponent(loc)}&details=${encodeURIComponent('Hourly wage: ' + fmtMoney(wage))}`;
+            const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('Zelda work')}&dates=${date}T${start}/${date}T${end}&location=${encodeURIComponent(loc)}&details=${encodeURIComponent('Job: ' + jobTitle + ' | Hourly wage: ' + fmtMoney(wage))}`;
             window.open(url, '_blank');
         }
 
